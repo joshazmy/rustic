@@ -39,3 +39,40 @@ fn test_show_config_passes() -> TestResult<()> {
 
     Ok(())
 }
+
+#[test]
+fn test_profile_substitute_env_keeps_backslashes_passes() -> TestResult<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = dir.path().join("profile.toml");
+    std::fs::write(
+        &profile,
+        r#"[repository]
+repository = "${RUSTIC_TEST_REPO_ROOT}/repo"
+
+[[backup.snapshots]]
+sources = ['C:\Data\', "D:\\Other"]
+"#,
+    )?;
+
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_rustic"))
+        .env("RUSTIC_TEST_REPO_ROOT", "/backups")
+        .args([
+            "--profile-substitute-env",
+            "-P",
+            profile.to_str().unwrap(),
+            "show-config",
+        ])
+        .output()?;
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    let output = String::from_utf8(output.stdout)?;
+
+    assert!(
+        output.contains(r#"repository = "/backups/repo""#),
+        "{output}"
+    );
+    assert!(output.contains(r"'C:\Data\'"), "{output}");
+    assert!(output.contains(r"'D:\Other'"), "{output}");
+
+    Ok(())
+}

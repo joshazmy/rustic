@@ -61,7 +61,8 @@ Configuration files can be placed in the user's local config directory, e.g.
 use different config files, e.g. `myconfig.toml` and use the `-P` option to
 specify the profile name, e.g. `rustic -P myconfig`. env variables can be
 substituted in config files using the `profile-substitute-env` option. This
-allows extra customization possibilities.
+allows extra customization possibilities. Backslashes are kept as they are; use
+`\$` to get a literal `$`.
 
 Examples for different configuration files can be found here in the
 [/config/](/config) directory.

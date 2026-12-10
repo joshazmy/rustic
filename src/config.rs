@@ -132,12 +132,14 @@ impl RusticConfig {
             merge_logs.push((Level::Info, format!("using config {}", path.display())));
             let config_content = std::fs::read_to_string(AbsPathBuf::canonicalize(path)?)?;
             let config_content = if self.global.profile_substitute_env {
-                subst::substitute(&config_content, &subst::Env).map_err(|e| {
-                    abscissa_core::error::context::Context::new(
-                        FrameworkErrorKind::ParseError,
-                        Some(Box::new(e)),
-                    )
-                })?
+                subst::substitute(&escape_backslashes(&config_content), &subst::Env).map_err(
+                    |e| {
+                        abscissa_core::error::context::Context::new(
+                            FrameworkErrorKind::ParseError,
+                            Some(Box::new(e)),
+                        )
+                    },
+                )?
             } else {
                 config_content
             };
@@ -318,6 +320,22 @@ impl GlobalOptions {
 /// # Returns
 ///
 /// A vector of [`PathBuf`]s to the config files
+/// Escape backslashes so that `subst` leaves them untouched.
+///
+/// `subst` treats `\` as an escape character, which breaks TOML content like
+/// `'C:\Data\'` or `"C:\\Data"`. Only `\$` is kept as an escape for a literal `$`.
+fn escape_backslashes(content: &str) -> String {
+    let mut escaped = String::with_capacity(content.len());
+    let mut chars = content.chars().peekable();
+    while let Some(c) = chars.next() {
+        escaped.push(c);
+        if c == '\\' && chars.peek() != Some(&'$') {
+            escaped.push('\\');
+        }
+    }
+    escaped
+}
+
 fn get_config_paths(filename: &str) -> Vec<PathBuf> {
     [
         ProjectDirs::from("", "", "rustic")
@@ -388,6 +406,26 @@ mod tests {
         let config = RusticConfig::default();
 
         assert_snapshot!(config);
+    }
+
+    #[test]
+    fn test_substitute_env_keeps_backslashes_passes() {
+        let vars = BTreeMap::from([("ROOT", "/backups")]);
+        let content = r#"a = "${ROOT}/repo"
+b = 'C:\Data\'
+c = "D:\\Other"
+d = "\$ROOT"
+"#;
+        let substituted = subst::substitute(&escape_backslashes(content), &vars).unwrap();
+
+        assert_eq!(
+            substituted,
+            r#"a = "/backups/repo"
+b = 'C:\Data\'
+c = "D:\\Other"
+d = "$ROOT"
+"#
+        );
     }
 
     #[test]
